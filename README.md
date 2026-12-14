@@ -7,7 +7,7 @@ app opens on your Mac. It works over your home Wi-Fi with no cable and no cloud,
 
 - **Mac side:** one native Swift agent (~300 KB). It uses no Node, Python or npm, only frameworks built into macOS.
 - **Phone side:** a small native Android app (Kotlin + Jetpack Compose, under 2 MB) that runs on Android 10+.
-- **Fast:** in testing, about 25 ms to focus an app that's already open and about 50 ms to launch one, over Wi-Fi.
+- **Fast:** the Mac handles a tap in about 25 ms (focusing an open app) to 50 ms (launching one). Over Wi-Fi it feels instant.
 
 ## Features
 

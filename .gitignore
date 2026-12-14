@@ -10,3 +10,4 @@ android/.kotlin/
 *.iml
 *.jks
 *.keystore
+launch/
