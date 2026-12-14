@@ -318,3 +318,9 @@ func ttReschedule(_ id: String, to: String, done: @escaping (String?) -> Void) {
         ttSyncSoon()
     }
 }
+
+/// Opens the TickTick app on this exact task (deep link the Mac app handles).
+func ttOpen(_ id: String, done: @escaping (String?) -> Void) {
+    guard let t = ttTasks[id], let pid = t["projectId"] as? String else { return done("Task not found") }
+    done(runProcess("/usr/bin/open", ["ticktick://\(ttHost)/webapp/#p/\(pid)/tasks/\(id)"]))
+}

@@ -13,8 +13,8 @@ app opens on your Mac. It works over your home Wi-Fi with no cable and no cloud,
 
 | Page | What it does |
 |---|---|
-| **Tasks** | Your **TickTick** to-dos with TickTick's own layout: Today, Tomorrow, Next 7 Days, Inbox and your lists, grouped into Overdue, Today, Tomorrow and so on. Tap to complete, swipe left for Tomorrow / Next Week / Delete, and type to quick-add. |
-| **Open** | Apps running on the Mac, most recently used first. Tap to bring one to the front. If it has **several windows**, a sheet slides up with a **live preview of each window**, plus *New Window / Hide / Quit*. |
+| **Tasks** | Your **TickTick** to-dos with TickTick's own layout: Today, Tomorrow, Next 7 Days, Inbox and your lists, grouped into Overdue, Today, Tomorrow and so on. Tap to complete, swipe left for Tomorrow / Next Week / Delete, type to quick-add, tap a task to open it in the TickTick Mac app, and collapse the sidebar (☰) for a distraction-free list. |
+| **Open** | Apps running on the Mac, most recently used first. Tap to bring one to the front. If it has **several windows**, a sheet slides up with a **live preview of each window**. Tap one to bring it forward, or **swipe it up to close just that window**. The sheet also has *New Window / Hide / Quit App*. |
 | **Recent** | Apps you used recently but closed. Tap to relaunch. |
 | **Quick** | Your own deck of apps and actions: volume, play/pause, next/previous, lock, display sleep, Mission Control, open a URL or folder, run a **Shortcut**, send a **key combo** (e.g. `cmd+shift+a`), and a **Today** tile with a badge showing tasks due today. Edit mode works like the iOS home screen: tiles jiggle, tap **−** to remove one. |
 
@@ -116,7 +116,7 @@ Use `"host": "dida365.com"` for Dida365. The agent picks the file up within 3 se
 ## Uninstall
 
 - **Mac:** `./mac/uninstall.sh`
-- **Phone:** turn off device admin first (Settings → Passwords & security → Device admin apps), then uninstall.
+- **Phone:** in the app, open Quick → **Edit** → **Lock sync: Off** (this releases device admin), then uninstall.
 
 ## Project layout
 

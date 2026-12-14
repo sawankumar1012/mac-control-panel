@@ -18,6 +18,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -57,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -75,6 +78,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
@@ -573,14 +578,14 @@ private fun WindowSheetView(c: Controller, s: WindowSheet) {
                 Column(Modifier.weight(1f)) {
                     Txt(c.appName(s.appId), style(20, Label, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Txt(
-                        when (val n = s.windows?.size) { null -> "Loading…"; 1 -> "1 window"; else -> "$n windows" },
+                        when (val n = s.windows?.size) { null -> "Loading…"; 1 -> "1 window"; else -> "$n windows  ·  swipe one up to close it" },
                         style(13, Label2),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Btn("New Window", tint = Accent) { c.appOp(s.appId, "new_window"); dismiss() }
                     Btn("Hide") { c.appOp(s.appId, "hide"); dismiss() }
-                    Btn("Quit", tint = Red) { c.appOp(s.appId, "quit"); dismiss() }
+                    Btn("Quit App", tint = Red) { c.appOp(s.appId, "quit"); dismiss() }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -597,7 +602,9 @@ private fun WindowSheetView(c: Controller, s: WindowSheet) {
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
                     items(wins, key = { it.id }) { w ->
-                        WindowCard(c, s.appId, w) { c.focusWindow(s.appId, w.id); dismiss() }
+                        WindowCard(c, s.appId, w, Modifier.animateItem(), onClose = { c.closeWindow(s.appId, w.id) }) {
+                            c.focusWindow(s.appId, w.id); dismiss()
+                        }
                     }
                 }
             }
@@ -605,10 +612,62 @@ private fun WindowSheetView(c: Controller, s: WindowSheet) {
     }
 }
 
+/**
+ * Window card in the sheet. Tap to bring the window forward; swipe it up (or tap ×) to close just
+ * that window, like the iOS app switcher. Downward drags fall through to the sheet (drag to dismiss).
+ */
 @Composable
-private fun WindowCard(c: Controller, appId: String, w: MacWindow, onTap: () -> Unit) {
+private fun WindowCard(
+    c: Controller, appId: String, w: MacWindow, modifier: Modifier, onClose: () -> Unit, onTap: () -> Unit,
+) {
     val img by produceState<ImageBitmap?>(null, w.id) { if (!w.minimized) value = c.preview(w.id) }
-    Column(Modifier.width(270.dp).fillMaxHeight().bouncy(w.id, 0.94f, onTap = onTap)) {
+    val scope = rememberCoroutineScope()
+    val settle = remember { Animatable(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val close by rememberUpdatedState(onClose)
+    Column(
+        modifier.width(270.dp).fillMaxHeight()
+            .graphicsLayer {
+                val y = if (dragging) dragY else settle.value
+                translationY = y
+                val p = (-y / size.height).coerceIn(0f, 1f)
+                alpha = 1f - p
+                scaleX = 1f - 0.12f * p
+                scaleY = 1f - 0.12f * p
+            }
+            .pointerInput(w.id) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val drag = awaitVerticalTouchSlopOrCancellation(down.id) { ch, over -> if (over < 0) ch.consume() }
+                        ?: return@awaitEachGesture
+                    val vt = VelocityTracker().apply { addPosition(drag.uptimeMillis, drag.position) }
+                    var raw = 0f
+                    dragY = 0f
+                    dragging = true
+                    verticalDrag(drag.id) { ch ->
+                        vt.addPosition(ch.uptimeMillis, ch.position)
+                        raw += ch.positionChange().y
+                        dragY = if (raw > 0) raw * 0.2f else raw  // resist pulling down
+                        ch.consume()
+                    }
+                    val v = vt.calculateVelocity().y
+                    val h = size.height.toFloat()
+                    val dismiss = dragY < -h * 0.3f || v < -1400f
+                    scope.launch {
+                        settle.snapTo(dragY)
+                        dragging = false
+                        if (dismiss) {
+                            settle.animateTo(-h * 1.2f, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = v)
+                            close()
+                        } else {
+                            settle.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), initialVelocity = v)
+                        }
+                    }
+                }
+            }
+            .bouncy(w.id, 0.96f, onTap = onTap),
+    ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(14.dp)).background(Fill),
             contentAlignment = Alignment.Center,
@@ -622,6 +681,11 @@ private fun WindowCard(c: Controller, appId: String, w: MacWindow, onTap: () -> 
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
+            Box(
+                Modifier.align(Alignment.TopStart).padding(8.dp).size(26.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)).bouncy("x" + w.id, 0.8f, onTap = onClose),
+                contentAlignment = Alignment.Center,
+            ) { Txt("✕", style(12, Label, FontWeight.Bold)) }
         }
         Spacer(Modifier.height(8.dp))
         Txt(w.title.ifEmpty { "Untitled" }, style(13, Label), maxLines = 2, overflow = TextOverflow.Ellipsis)

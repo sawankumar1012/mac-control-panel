@@ -1,6 +1,8 @@
 package com.sawan.controlpanel
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -157,6 +161,8 @@ private fun TasksSetup(title: String, body: String, onConnect: (() -> Unit)?) {
 @Composable
 private fun TasksBoard(c: Controller) {
     var selected by rememberSaveable { mutableStateOf(TODAY) }
+    var sidebar by rememberSaveable { mutableStateOf(true) }
+    val sideW by animateDpAsState(if (sidebar) 210.dp else 0.dp, spring(dampingRatio = 0.9f, stiffness = 500f), label = "side")
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }
     val dayEnd = startOfDay(1)
 
@@ -182,7 +188,7 @@ private fun TasksBoard(c: Controller) {
     Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
         // Sidebar: smart lists, then Inbox, then user lists.
         LazyColumn(
-            Modifier.width(210.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Grouped),
+            Modifier.width(sideW).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Grouped),
             contentPadding = PaddingValues(6.dp),
         ) {
             item { SideRow(Calendar.getInstance().get(Calendar.DAY_OF_MONTH).toString(), "Today", today.size, Accent, selected == TODAY) { selected = TODAY } }
@@ -195,10 +201,15 @@ private fun TasksBoard(c: Controller) {
                     if (isInbox) Blue else listColor(l.color), selected == l.id) { selected = l.id }
             }
         }
-        Spacer(Modifier.width(18.dp))
+        Spacer(Modifier.width(sideW * (18f / 210f)))
 
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Collapse the lists for a full-width, low-distraction to-do view.
+                Txt(
+                    "☰", style(20, if (sidebar) Label2 else Accent),
+                    Modifier.bouncy("side", 0.8f) { sidebar = !sidebar }.padding(end = 12.dp, top = 6.dp, bottom = 6.dp),
+                )
                 Txt(title, style(26, Label, FontWeight.Bold), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Txt("↻", style(20, Label2), Modifier.bouncy("refresh", 0.8f) { c.refreshTasks() }.padding(10.dp))
             }
@@ -295,37 +306,62 @@ private fun SectionHeader(name: String, count: Int, collapsed: Boolean, onPostpo
 private fun TaskRow(c: Controller, t: TaskItem, listName: String?) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
-    val offset = remember { Animatable(0f) }
+    val settle = remember { Animatable(0f) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val x = if (dragging) dragX else settle.value
     var done by remember { mutableStateOf(false) }
     val fill by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 600f), label = "check")
     val reveal = 300.dp
+    fun closeRow() = scope.launch { settle.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
     val box = RoundedCornerShape(5.dp)
 
     // clipToBounds: the row slides left under its actions without drawing over the sidebar.
     Box(Modifier.fillMaxWidth().clipToBounds().shakeOn(c.errors["task:${t.id}"])) {
         Row(Modifier.align(Alignment.CenterEnd).width(reveal).height(56.dp)) {
-            SwipeAction("Tomorrow", Orange) { c.rescheduleTask(t.id, "tomorrow"); scope.launch { offset.animateTo(0f) } }
-            SwipeAction("Next Week", Indigo) { c.rescheduleTask(t.id, "next_week"); scope.launch { offset.animateTo(0f) } }
+            SwipeAction("Tomorrow", Orange) { c.rescheduleTask(t.id, "tomorrow"); closeRow() }
+            SwipeAction("Next Week", Indigo) { c.rescheduleTask(t.id, "next_week"); closeRow() }
             SwipeAction("Delete", Red) { c.deleteTask(t.id) }
         }
         Row(
             Modifier.fillMaxWidth().height(56.dp)
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .offset { IntOffset(x.roundToInt(), 0) }
                 .background(Bg)
                 .pointerInput(t.id) {
                     val max = reveal.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        val start = settle.value
+                        // Claim only leftward drags (or drags on an open row) so right swipes still turn pages.
                         val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                            if (over < 0 || offset.value < 0) change.consume()
+                            if (over < 0 || start < 0) change.consume()
                         } ?: return@awaitEachGesture
+                        val vt = VelocityTracker().apply { addPosition(drag.uptimeMillis, drag.position) }
+                        var raw = start
+                        dragX = start
+                        dragging = true
                         horizontalDrag(drag.id) { ch ->
-                            val x = (offset.value + ch.positionChange().x).coerceIn(-max, 0f)
-                            scope.launch { offset.snapTo(x) }
+                            vt.addPosition(ch.uptimeMillis, ch.position)
+                            raw += ch.positionChange().x
+                            // Rubber-band past either end instead of a hard stop.
+                            dragX = when {
+                                raw > 0 -> raw * 0.2f
+                                raw < -max -> -max + (raw + max) * 0.25f
+                                else -> raw
+                            }
                             ch.consume()
                         }
+                        val v = vt.calculateVelocity().x
+                        val target = when {
+                            v < -900f -> -max
+                            v > 900f -> 0f
+                            dragX < -max / 2 -> -max
+                            else -> 0f
+                        }
                         scope.launch {
-                            offset.animateTo(if (offset.value < -max / 3) -max else 0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+                            settle.snapTo(dragX)
+                            dragging = false
+                            settle.animateTo(target, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), initialVelocity = v)
                         }
                     }
                 }
@@ -348,8 +384,8 @@ private fun TaskRow(c: Controller, t: TaskItem, listName: String?) {
             Spacer(Modifier.width(14.dp))
             Row(
                 Modifier.weight(1f).fillMaxHeight().bouncy("row" + t.id, 0.98f) {
-                    if (offset.value < 0) scope.launch { offset.animateTo(0f) }
-                    else c.launch("com.TickTick.task.mac", "task:${t.id}")
+                    if (settle.value < 0) closeRow()
+                    else c.openTask(t.id)
                 },
                 verticalAlignment = Alignment.CenterVertically,
             ) {

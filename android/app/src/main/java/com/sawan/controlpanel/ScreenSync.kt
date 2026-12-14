@@ -39,6 +39,11 @@ class ScreenControl(private val ctx: Context) {
         ).acquire(3_000)
     }
 
+    /** Gives up device admin so the app can be uninstalled without a trip to Settings. */
+    fun removeAdmin() {
+        if (isAdmin) dpm.removeActiveAdmin(admin)
+    }
+
     fun adminIntent(): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
         .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
         .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Lets Control Panel turn the screen off when your Mac locks.")

@@ -131,7 +131,13 @@ class Controller(private val ctx: Context) {
     fun updateLockSync(on: Boolean) {
         lockSync = on
         prefs.edit().putBoolean("lockSync", on).apply()
-        if (on) startLinkService() else ctx.stopService(Intent(ctx, LinkService::class.java))
+        if (on) {
+            startLinkService()
+        } else {
+            ctx.stopService(Intent(ctx, LinkService::class.java))
+            screen.removeAdmin()
+            adminActive = false
+        }
     }
 
     private fun startLinkService() = ctx.startForegroundService(Intent(ctx, LinkService::class.java))
@@ -422,6 +428,18 @@ class Controller(private val ctx: Context) {
     fun focusWindow(appId: String, windowId: Long) {
         command("app:$appId", "/api/window", JSONObject().put("app", appId).put("window", windowId), retry = true)
     }
+
+    /** Close one window (its red close button); the sheet updates with what's left. */
+    fun closeWindow(appId: String, windowId: Long) {
+        sheet?.takeIf { it.appId == appId }?.let { s -> sheet = s.copy(windows = s.windows?.filter { it.id != windowId }) }
+        command("win:$windowId", "/api/window", JSONObject().put("app", appId).put("window", windowId).put("op", "close")) { res ->
+            val left = res.optJSONArray("windows") ?: return@command
+            if (sheet?.appId == appId) sheet = WindowSheet(appId, parseWindows(left))
+        }
+    }
+
+    /** Open the TickTick Mac app on this task. */
+    fun openTask(id: String) = command("task:$id", "/api/tasks/open", JSONObject().put("id", id))
 
     fun appOp(appId: String, op: String) {
         command("app:$appId", "/api/app-op", JSONObject().put("app", appId).put("op", op))

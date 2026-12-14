@@ -129,6 +129,13 @@ func focusWindow(_ id: String, _ wid: UInt32, done: @escaping (String?) -> Void)
     launchApp(id, done: done)  // activates the app with the raised window on top
 }
 
+/// Presses the window's own close button, like clicking the red traffic light.
+func closeWindow(_ id: String, _ wid: UInt32) -> String? {
+    guard let w = appWindows(id).first(where: { $0.id == wid }) else { return "Window not found" }
+    guard let button: AXUIElement = axValue(w.element, kAXCloseButtonAttribute) else { return "This window can't be closed" }
+    return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success ? nil : "Could not close window"
+}
+
 func appOp(_ id: String, _ op: String, done: @escaping (String?) -> Void) {
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else {
         return op == "new_window" ? launchApp(id, done: done) : done("App is not running")

@@ -542,6 +542,16 @@ func handle(_ r: Request, _ c: Conn) {
     case ("POST", "/api/window"):
         let b = jsonBody(r)
         guard let app = b["app"] as? String, let wid = (b["window"] as? NSNumber)?.uint32Value else { return c.send(400) }
+        if (b["op"] as? String) == "close" {
+            let err = closeWindow(app, wid)
+            // Give the app a moment to tear the window down, then return what's left.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                var res = okJSON(err)
+                res["windows"] = windowsJSON(appWindows(app))
+                c.send(200, json(res))
+            }
+            return
+        }
         focusWindow(app, wid) { c.send(200, json(okJSON($0))) }
 
     case ("POST", "/api/app-op"):
@@ -573,6 +583,7 @@ func handle(_ r: Request, _ c: Conn) {
         switch p {
         case "/api/tasks/complete": ttComplete(id, done: reply)
         case "/api/tasks/delete": ttDelete(id, done: reply)
+        case "/api/tasks/open": ttOpen(id, done: reply)
         case "/api/tasks/reschedule": ttReschedule(id, to: b["to"] as? String ?? "", done: reply)
         case "/api/tasks/add":
             let title = (b["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
