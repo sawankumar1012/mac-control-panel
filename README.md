@@ -14,9 +14,9 @@ app opens on your Mac. It works over your home Wi-Fi with no cable and no cloud,
 | Page | What it does |
 |---|---|
 | **Tasks** | Your **TickTick** to-dos with TickTick's own layout: Today, Tomorrow, Next 7 Days, Inbox and your lists, grouped into Overdue, Today, Tomorrow and so on. Tap to complete, swipe left for Tomorrow / Next Week / Delete, type to quick-add, tap a task to open it in the TickTick Mac app, and collapse the sidebar (☰) for a distraction-free list. |
-| **Open** | Apps running on the Mac, most recently used first. Tap to bring one to the front. If it has **several windows**, a sheet slides up with a **live preview of each window**. Tap one to bring it forward, or **swipe it up to close just that window**. The sheet also has *New Window / Hide / Quit App*. |
+| **Open** | Apps running on the Mac, most recently used first. Tap to bring one to the front, or long-press for its window sheet. If it has **several windows**, a sheet slides up with a **live preview of each window**. Tap one to bring it forward, or **swipe it up to close just that window**. The sheet also has *New Window / Hide / Quit App*. |
 | **Recent** | Apps you used recently but closed. Tap to relaunch. |
-| **Quick** | Your own deck of apps and actions: volume, play/pause, next/previous, lock, display sleep, Mission Control, open a URL or folder, run a **Shortcut**, send a **key combo** (e.g. `cmd+shift+a`), and a **Today** tile with a badge showing tasks due today. Edit mode works like the iOS home screen: tiles jiggle, tap **−** to remove one. |
+| **Quick** | Your own deck of apps and actions: volume, play/pause, next/previous, lock, display sleep, Mission Control, open a URL or folder, run a **Shortcut**, send a **key combo** (e.g. `cmd+shift+a`), and a **Today** tile with a badge showing tasks due today (tap it to jump to Tasks). Edit mode works like the iOS home screen: tiles jiggle, tap **−** to remove one. |
 
 Also included:
 
@@ -24,6 +24,23 @@ Also included:
 - **Finds the Mac automatically** through Bonjour. If your router blocks Bonjour, it scans the local network instead. It reconnects by itself after Wi-Fi drops, the Mac sleeping, or the Mac's IP changing.
 - **iOS-style feel:** icons spring and dim when pressed, a failed tap shakes like a wrong passcode, there's haptic feedback on touch, and a segmented control follows your swipes.
 - **Full-screen landscape** with the screen kept awake while the panel is open.
+
+### Gestures
+
+| Where | Gesture | Does |
+|---|---|---|
+| Any page | Swipe left/right, or tap the segmented control | Switch between Tasks · Open · Recent · Quick |
+| Open | Tap an app | Bring it to the front (shows the window sheet if it has several windows) |
+| Open | Long-press an app | Window sheet, even for one window |
+| Window sheet | Tap a window | Bring that exact window to the front |
+| Window sheet | Swipe a window **up**, or tap ✕ | Close just that window |
+| Window sheet | Drag the sheet down, or tap outside | Dismiss |
+| Tasks | Tap the checkbox | Complete |
+| Tasks | Tap the task | Open it in the TickTick Mac app |
+| Tasks | Swipe a task **left** | Tomorrow · Next Week · Delete |
+| Tasks | ☰ | Collapse or expand the lists sidebar |
+| Tasks | *Overdue* → Postpone | Move every overdue task to today |
+| Quick | Edit | Jiggle mode: − removes, tap to select, then Move ◀ ▶ |
 
 ## How it works
 
@@ -66,7 +83,7 @@ Then grant the permissions in **System Settings → Privacy & Security**:
 
 | Permission | Needed for | How |
 |---|---|---|
-| **Accessibility** | Window lists, raising a specific window, media keys, key combos | Click **+** and add `~/Library/Application Support/ControlPanel/ControlPanel.app` |
+| **Accessibility** | Window lists, raising or closing a specific window, media keys, key combos | Click **+** and add `~/Library/Application Support/ControlPanel/ControlPanel.app` |
 | **Screen & System Audio Recording** | Window previews (optional) | Same app, same way |
 
 > In Finder, press **⌘⇧G** and paste `~/Library/Application Support/ControlPanel` to find the app.
@@ -111,7 +128,13 @@ Use `"host": "dida365.com"` for Dida365. The agent picks the file up within 3 se
 | A tile shakes and says "Grant Accessibility…" | Add `ControlPanel.app` under Accessibility, then run `launchctl kickstart -k gui/$(id -u)/com.sawan.controlpanel` |
 | No window previews | Grant Screen Recording, then restart the agent with the command above |
 | Phone doesn't wake when the Mac unlocks | Apply the MIUI settings above, and keep the panel open in the foreground when you lock the Mac |
+| Tapping a task opens TickTick but not that task | Update the TickTick Mac app. Task links use `ticktick://<host>/webapp/#p/<list>/tasks/<id>` |
 | Logs | `tail -f ~/Library/Application\ Support/ControlPanel/agent.log` |
+
+## Updating
+
+- **Mac:** `git pull && cd mac && ./build.sh`. Permissions are kept, because the signing identity stays the same.
+- **Phone:** install the newer APK from [Releases](https://github.com/sawankumar1012/mac-control-panel/releases/latest) over the existing app. Pairing and settings are kept.
 
 ## Uninstall
 
