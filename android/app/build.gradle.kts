@@ -14,8 +14,8 @@ android {
         applicationId = "com.sawan.controlpanel"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     // Release key comes from ~/.gradle/gradle.properties (CP_STORE_FILE etc.), never from the repo.

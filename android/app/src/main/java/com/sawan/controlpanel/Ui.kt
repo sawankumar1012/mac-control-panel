@@ -16,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,7 +71,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -113,9 +121,22 @@ private const val QUICK = 3
 internal fun style(size: Int, color: Color = Label, weight: FontWeight = FontWeight.Normal) =
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
 
+/** Bounds (in root coordinates) of the focused text field; a touch anywhere else dismisses the keyboard. */
+private var focusedField: Rect? = null
+
 @Composable
 fun App(c: Controller) {
-    Box(Modifier.fillMaxSize().background(Bg)) {
+    val focus = LocalFocusManager.current
+    Box(
+        Modifier.fillMaxSize().background(Bg).pointerInput(Unit) {
+            // Initial pass: observe every touch before children handle it, without consuming it.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val f = focusedField
+                if (f != null && !f.contains(down.position)) focus.clearFocus()
+            }
+        },
+    ) {
         if (c.paired) DeckScreen(c) else SetupScreen(c)
         c.message?.let { msg ->
             LaunchedEffect(msg) { delay(3500); c.message = null }
@@ -257,7 +278,11 @@ private fun DeckScreen(c: Controller) {
     val pager = rememberPagerState { SECTIONS.size }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(pager.currentPage) { if (pager.currentPage != QUICK) { editing = false; selected = null } }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pager.currentPage) {
+        focus.clearFocus()
+        if (pager.currentPage != QUICK) { editing = false; selected = null }
+    }
     BackHandler(editing || picker) {
         if (picker) picker = false else { editing = false; selected = null }
     }
@@ -709,8 +734,12 @@ internal fun Field(
     keyboard: KeyboardType = KeyboardType.Text, modifier: Modifier = Modifier, secret: Boolean = false,
     onDone: (() -> Unit)? = null,
 ) {
+    val bounds = remember { arrayOf(Rect.Zero) }
     BasicTextField(
-        value, onChange, modifier.fillMaxWidth(),
+        value, onChange,
+        modifier.fillMaxWidth()
+            .onGloballyPositioned { bounds[0] = it.boundsInRoot() }
+            .onFocusChanged { if (it.isFocused) focusedField = bounds[0] else if (focusedField == bounds[0]) focusedField = null },
         singleLine = true,
         textStyle = style(16),
         cursorBrush = SolidColor(Accent),
